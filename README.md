@@ -11,19 +11,19 @@
 **Debian**
 
 ```console
-apt install git gnupg pass rofi pass-extension-otp zbar-tools wl-clipboard
+apt install git gnupg pass rofi pass-extension-otp zbar-tools wl-clipboard xclip
 ```
 
 **Fedora**
 
 ```console
-dnf install git gnupg pass pass-otp rofi zbar wl-clipboard
+dnf install git gnupg pass pass-otp rofi zbar wl-clipboard xclip
 ```
 
 **Arch**
 
 ```console
-pacman -S git gnupg pass pass-otp rofi zbar wl-clipboard
+pacman -S git gnupg pass pass-otp rofi zbar wl-clipboard xclip
 ```
 
 ## Setup `pass`
@@ -148,6 +148,12 @@ pacman -S git gnupg pass pass-otp rofi zbar wl-clipboard
 > Note
 >
 > GNOME on Wayland doesn't support the layer-shell protocol that rofi needs, and an XWayland popup won't get keyboard focus. So when `passmenu` detects a GNOME Wayland session (`WAYLAND_DISPLAY` is set and `XDG_CURRENT_DESKTOP` contains `GNOME`), it runs rofi with `-x11 -normal-window` and passes GNOME's X11 DPI (`Xft.dpi`) as `-dpi`, so the menu is not tiny on scaled displays (this needs `xrdb`, on Debian part of `x11-xserver-utils`; without it the menu still works, just unscaled). No need to disable Wayland. Other Wayland compositors that support layer-shell use plain `rofi -dmenu`. Any arguments you pass to `passmenu` are forwarded to rofi.
+>
+> On GNOME Wayland the password is copied with `xclip` instead of `wl-copy`, because `wl-copy` has to open a tiny window there, which is slow and flickers.
+
+### Slow decryption
+
+Unlocking the GPG key can take seconds if its passphrase protection (S2K count) was calibrated on a faster or less busy machine. Check it with `time pass show <pass-name> > /dev/null`. To lower it, add `s2k-count 65011712` to `~/.gnupg/gpg-agent.conf`, run `gpgconf --kill gpg-agent` and set the passphrase again (it can be the same one) with `gpg --passwd <gpg_key_fingerprint>`. A lower count makes it cheaper to brute-force the passphrase of a stolen key file, so use a strong one and [backup your key](#setup-pass) first.
 
 ## Synchronization
 
