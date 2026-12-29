@@ -24,6 +24,29 @@ password=$(printf '%s\n' "${password_files[@]}" | rofi "${rofi_args[@]}" "$@")
 
 [[ -n $password ]] || exit
 
+notify() {
+	command -v notify-send >/dev/null || return 0
+	notify-send --app-name=passmenu --hint=int:transient:1 "$@" 2>/dev/null 9>&-
+}
+
+fail() {
+	notify "$1"
+	exit 1
+}
+
+# GNOME ignores the timeout of notify-send, so close the notification explicitly.
+# Runs in the background to not hold up anything.
+notify_copied() {
+	(
+		id=$(notify --print-id "Copied $password" "Clears in ${PASSWORD_STORE_CLIP_TIME:-45} seconds")
+		[[ -n $id ]] || exit
+		sleep 3
+		gdbus call --session --dest org.freedesktop.Notifications \
+			--object-path /org/freedesktop/Notifications \
+			--method org.freedesktop.Notifications.CloseNotification "$id"
+	) >/dev/null 2>&1 9>&- & disown
+}
+
 # If a previous password is still waiting to be cleared, end its timer now. The
 # lock is released as soon as the original clipboard content is restored.
 timer_name="passmenu clipboard timer"
@@ -39,21 +62,25 @@ end_timer
 flock -u 9
 
 # decrypt only once, since it can take seconds if the GPG key has a high S2K count
-contents=$(pass show "$password" 2>/dev/null 9>&-) || exit
+contents=$(pass show "$password" 2>/dev/null 9>&-) || fail "Could not decrypt $password"
 
 secret=${contents%%$'\n'*}
 if [[ $'\n'$contents =~ $'\n'(otpauth://[^$'\n']+) ]]; then
 	uri=${BASH_REMATCH[1]}
 
 	# HOTP has to increment the counter in the store, so leave that to pass-otp
-	[[ $uri == otpauth://hotp* ]] && exec pass otp -c "$password" 9>&-
+	if [[ $uri == otpauth://hotp* ]]; then
+		pass otp -c "$password" 9>&- || fail "Could not generate code for $password"
+		notify_copied
+		exit
+	fi
 
 	uri_param() { [[ $uri =~ [?\&]"$1"=([^\&]+) ]] && echo "${BASH_REMATCH[1]}" || echo "$2"; }
 	algorithm=$(uri_param algorithm sha1)
 	secret=$(uri_param secret | oathtool --base32 --totp="${algorithm,,}" \
-		--time-step-size="$(uri_param period 30)s" --digits="$(uri_param digits 6)" -) || exit
+		--time-step-size="$(uri_param period 30)s" --digits="$(uri_param digits 6)" -) || fail "Could not generate code for $password"
 fi
-[[ -n $secret ]] || exit
+[[ -n $secret ]] || fail "$password is empty"
 
 selection=${PASSWORD_STORE_X_SELECTION:-clipboard}
 copy_cmd=( xclip -selection "$selection" )
@@ -77,7 +104,8 @@ paste_base64() { timeout 2 "${paste_cmd[@]}" 2>/dev/null | base64; }
 end_timer
 
 before=$(paste_base64)
-printf %s "$secret" | "${copy_cmd[@]}" >/dev/null 2>&1 9>&- || exit
+printf %s "$secret" | "${copy_cmd[@]}" >/dev/null 2>&1 9>&- || fail "Could not copy $password"
+notify_copied
 
 # restore the previous clipboard content, unless something else has been copied
 (

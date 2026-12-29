@@ -150,6 +150,8 @@ pacman -S git gnupg pass pass-otp rofi zbar wl-clipboard xclip
 > GNOME on Wayland doesn't support the layer-shell protocol that rofi needs, and an XWayland popup won't get keyboard focus. So when `passmenu` detects a GNOME Wayland session (`WAYLAND_DISPLAY` is set and `XDG_CURRENT_DESKTOP` contains `GNOME`), it runs rofi with `-x11 -normal-window` and passes GNOME's X11 DPI (`Xft.dpi`) as `-dpi`, so the menu is not tiny on scaled displays (this needs `xrdb`, on Debian part of `x11-xserver-utils`; without it the menu still works, just unscaled). No need to disable Wayland. Other Wayland compositors that support layer-shell use plain `rofi -dmenu`. Any arguments you pass to `passmenu` are forwarded to rofi.
 >
 > On GNOME Wayland the password is copied with `xclip` instead of `wl-copy`, because `wl-copy` has to open a tiny window there, which is slow and flickers.
+>
+> If `notify-send` is installed (`libnotify-bin` on Debian, `libnotify` on Fedora and Arch), a notification with the name of the entry shows when it has been copied or if something failed.
 
 ### Slow decryption
 
